@@ -9,6 +9,7 @@ PURPLE = "#6746d9"
 INK = "#544f69"
 STAR = 'd="M12 2.8l2.9 6 6.6.9-4.8 4.7 1.2 6.6-5.9-3.1L6.1 21l1.2-6.6-4.8-4.7 6.6-.9z"'
 SHAPES = {
+    "arrow": '<path d="M5 9l7 7 7-7"/>',
     "back": '<path d="M20 12H4M11 5l-7 7 7 7"/>',
     "edit": '<path d="M4 15L16 3l5 5L9 20l-6 1zM14 5l5 5"/>',
     "eye": '<path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/>',
@@ -81,8 +82,21 @@ def label(text="", name=""):
     return widget
 
 
+class Choice(QComboBox):
+    def __init__(self):
+        super().__init__()
+        self.arrow = icon("arrow").pixmap(16, 16)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.isEnabled():
+            painter = QPainter(self)
+            painter.drawPixmap(self.width() - 26, (self.height() - 16) // 2, self.arrow)
+            painter.end()
+
+
 def combo(options, hint):
-    field = QComboBox()
+    field = Choice()
     field.addItems(options)
     field.setAccessibleName(hint)
     field.setToolTip(hint)
