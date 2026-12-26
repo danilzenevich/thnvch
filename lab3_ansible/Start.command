@@ -12,19 +12,20 @@ export no_proxy="localhost,127.0.0.1"
 export NO_PROXY="$no_proxy"
 unset PYTHONHOME PYTHONPATH
 trap 'rc=$?; if [ "$rc" -ne 0 ]; then echo "Запуск не завершён. Посмотрите сообщение выше."; if [ -t 0 ]; then read -r -p "Нажмите Enter для выхода. " answer; fi; fi' EXIT
-controller="$HOME/.notes-ansible/controller"
-if [ ! -x "$controller/bin/python" ]; then
-    selected=""
-    for py in python3.13 python3.12 python3.14 python3.11 python3; do
-        if command -v "$py" >/dev/null && "$py" -c 'import sys,venv,sqlite3; sys.exit(not (3,11) <= sys.version_info[:2] <= (3,14))' >/dev/null 2>&1; then
-            selected="$py"
-            break
-        fi
-    done
-    if [ -z "$selected" ]; then
-        echo 'Установите Python версии от 3.11 до 3.14 с https://www.python.org/downloads/macos/'
-        exit 1
+selected=""
+for py in python3.13 python3.12 python3.14 python3.11 python3; do
+    if command -v "$py" >/dev/null && "$py" -c 'import sys,venv,sqlite3,ensurepip; sys.exit(not (3,11) <= sys.version_info[:2] <= (3,14))' >/dev/null 2>&1; then
+        selected="$py"
+        break
     fi
+done
+if [ -z "$selected" ]; then
+    echo 'Установите Python версии от 3.11 до 3.14 с https://www.python.org/downloads/macos/'
+    exit 1
+fi
+version=$("$selected" -c 'import sys; print(sys.implementation.cache_tag)')
+controller="$HOME/.notes-ansible/controller-$version"
+if [ ! -x "$controller/bin/python" ] || ! "$controller/bin/python" -m pip --version >/dev/null 2>&1; then
     echo 'Подготовка окружения Ansible…'
     "$selected" -m venv "$controller"
 fi
