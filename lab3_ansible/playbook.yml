@@ -1,0 +1,72 @@
+---
+- name: Развернуть веб-версию заметок на локальном сервере
+  hosts: webservers
+  gather_facts: false
+  become: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    notes_home: "{{ lookup('ansible.builtin.env', 'HOME') }}/.notes-ansible/server"
+    notes_port: 8765
+    notes_python: "{{ notes_home }}/venv/bin/python"
+    notes_url: "http://127.0.0.1:{{ notes_port }}"
+
+  tasks:
+    - name: Подготовить каталоги приложения и постоянных данных
+      ansible.builtin.file:
+        path: "{{ notes_home }}/{{ item }}"
+        state: directory
+        mode: "0700"
+      loop: ["", "app", "data"]
+
+    - name: Доставить исходный код, шаблоны, стили и список зависимостей
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/app/"
+        dest: "{{ notes_home }}/app/"
+        mode: "0600"
+        directory_mode: "0700"
+      register: delivered
+
+    - name: Создать отдельное окружение Python для сервера
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "-m", "venv", "{{ notes_home }}/venv"]
+        creates: "{{ notes_python }}"
+      register: runtime
+
+    - name: Установить Flask и Waitress в окружение сервера
+      ansible.builtin.pip:
+        requirements: "{{ notes_home }}/app/requirements.txt"
+        executable: "{{ notes_home }}/venv/bin/pip"
+        state: present
+      register: packages
+      when: not ansible_check_mode or not runtime.changed
+
+    - name: Запустить сервер или перезапустить после обновления
+      ansible.builtin.command:
+        argv:
+          - "{{ notes_python }}"
+          - "{{ notes_home }}/app/service.py"
+          - "{{ 'restart' if delivered.changed or runtime.changed or packages.changed else 'start' }}"
+          - "{{ notes_port | string }}"
+      register: service
+      changed_when: service.stdout == 'started'
+      when: not ansible_check_mode
+
+    - name: Проверить через HTTP доступность приложения и базы SQLite
+      ansible.builtin.uri:
+        url: "{{ notes_url }}/health"
+        method: GET
+        status_code: 200
+        use_proxy: false
+        return_content: true
+      register: health
+      until: >-
+        health.status == 200 and health.json.app == 'notes-forms'
+        and health.json.status == 'ok'
+      retries: 5
+      delay: 1
+      when: not ansible_check_mode
+
+    - name: Вывести адрес приложения
+      ansible.builtin.debug:
+        msg: "Заметки доступны по адресу {{ notes_url }}"
+      when: not ansible_check_mode
