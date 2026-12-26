@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Мои заметки{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static',filename='app.css') }}">
+</head>
+<body>
+{% macro icon(key) -%}
+<svg class="icon" aria-hidden="true"><use href="#{{ key }}"/></svg>
+{%- endmacro %}
+<svg width="0" height="0" class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<symbol id="logo" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h8"/></symbol>
+<symbol id="add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="star" viewBox="0 0 24 24"><path d="M12 2.8l2.9 6 6.6.9-4.8 4.7 1.2 6.6-5.9-3.1L6.1 21l1.2-6.6-4.8-4.7 6.6-.9z"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="M16 16l5 5"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4M11 5l-7 7 7 7"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="edit" viewBox="0 0 24 24"><path d="M4 15L16 3l5 5L9 20l-6 1zM14 5l5 5"/></symbol>
+<symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7M14 10v7"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
+<symbol id="reset" viewBox="0 0 24 24"><path d="M5 9a8 8 0 1 1 0 7M5 3v6h6"/></symbol>
+</svg>
+<header><nav><a class="brand" href="/"><span>{{ icon('logo') }}</span>Заметки</a>
+<a class="favorite {{ 'on' if request.args.get('star')=='1' }}" href="/?star=1">{{ icon('star') }} Избранное</a>
+</nav></header>
+<main>{% block main %}{% endblock %}</main>
+</body></html>

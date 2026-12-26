@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ data.caption }}{% endblock %}
+{% block main %}
+<a class="back" href="/">{{ icon('back') }} Все заметки</a>
+<article class="panel sheet">
+  <p class="meta">Изменено {{ note.updated|stamp }}</p>
+  <h1>{% if data.favorite %}<span class="gold">{{ icon('star') }}</span>{% endif %}{{ data.caption }}</h1>
+  <div class="facts"><span>{{ data.category }}</span><span class="badge state{{ statuses.index(data.status) }}">{{ data.status }}</span>
+    <span>Приоритет <b>{{ data.priority|lower }}</b></span></div>
+  {% if data.tags %}<p class="meta">Метки · {{ data.tags }}</p>{% endif %}
+  <div class="text">{{ data.body or 'Без текста' }}</div>
+  <footer><a class="trash button" href="{{ url_for('delete',key=note.id) }}">{{ icon('trash') }} Удалить</a>
+  <a class="button primary" href="{{ url_for('edit',key=note.id) }}">{{ icon('edit') }} Редактировать</a></footer>
+</article>
+{% endblock %}

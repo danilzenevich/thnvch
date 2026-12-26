@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Удаление заметки{% endblock %}
+{% block main %}
+<form class="panel sheet dialog" method="post">
+  <h2>Удалить заметку «{{ note.form.caption }}»?</h2>
+  <p>Восстановить её после удаления не получится.</p>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="version" value="{{ note.updated }}">
+  <footer><a class="button" href="/">Отмена</a><button class="danger" type="submit">{{ icon('trash') }} Удалить</button></footer>
+</form>
+{% endblock %}

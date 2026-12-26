@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Редактирование' if note else 'Новая заметка' }}{% endblock %}
+{% block main %}
+<a class="back" href="/">{{ icon('back') }} Все заметки</a>
+<form method="post" class="panel sheet">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if note %}<input type="hidden" name="version" value="{{ note.updated }}">{% endif %}
+  <div class="toolbar"><h1>{{ self.title() }}</h1>
+  <label class="favorite"><input type="checkbox" name="favorite" value="1" {% if data.favorite %}checked{% endif %}>{{ icon('star') }} В избранное</label></div>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  <div class="fields">
+    <label class="wide">Заголовок<input name="title" value="{{ data.title }}" placeholder="Название заметки" maxlength="250" autofocus></label>
+    <label>Метки<input name="tags" value="{{ data.tags }}" maxlength="500" placeholder="Через запятую"></label>
+    {% for name, caption, items in [('category','Категория',categories),('status','Статус',statuses),('priority','Приоритет',priorities)] %}
+    <label>{{ caption }}<select name="{{ name }}">{% for item in items %}<option {% if item==data[name] %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></label>
+    {% endfor %}
+  </div>
+  <label>Текст<textarea name="body" placeholder="Текст заметки…" maxlength="100000">
+{{ data.body }}</textarea></label>
+  <footer><a class="button" href="/">Отмена</a><button type="submit" class="primary">{{ icon('check') }} Сохранить</button></footer>
+</form>
+{% endblock %}

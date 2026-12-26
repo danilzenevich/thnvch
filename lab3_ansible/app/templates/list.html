@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="toolbar">
+  <h1>{{ 'Избранное' if filters.get('star')=='1' else 'Все заметки' }} <small>{{ notes|length }}{% if notes|length != total %} из {{ total }}{% endif %}</small></h1>
+  <a class="button primary" href="/new">{{ icon('add') }} Новая заметка</a>
+</div>
+<form class="filter" method="get" action="/">
+  {% if filters.get('star')=='1' %}<input type="hidden" name="star" value="1">{% endif %}
+  <label class="search">{{ icon('search') }}<input type="search" name="q" value="{{ filters.get('q','') }}" aria-label="Поиск" placeholder="Поиск по тексту и меткам"></label>
+  {% for name, caption, items in [('category','Все категории',categories), ('status','Все статусы',statuses)] %}
+  <select name="{{ name }}" aria-label="{{ caption }}"><option value="">{{ caption }}</option>
+    {% for item in items %}<option {% if item==filters.get(name) %}selected{% endif %}>{{ item }}</option>{% endfor %}
+  </select>{% endfor %}
+  <button type="submit">Найти</button>
+  <a class="button square" href="/" title="Сбросить фильтры" aria-label="Сбросить фильтры">{{ icon('reset') }}</a>
+</form>
+{% if notes %}
+<section class="panel rows">
+<div class="row heading"><span>Заметка</span><span>Категория</span><span>Статус</span><span>Приоритет</span><span>Действия</span></div>
+{% for note in notes %}
+{% set d=note.form %}
+<article class="row">
+  <div class="summary"><a href="{{ url_for('view',key=note.id) }}">{% if d.favorite %}<span class="gold">{{ icon('star') }}</span>{% endif %}{{ d.caption }}</a>
+  <div class="meta">{{ note.updated|stamp }}{% if d.tags %} · {{ d.tags }}{% endif %}</div></div>
+  <span>{{ d.category }}</span>
+  <span class="badge state{{ statuses.index(d.status) }}">{{ d.status }}</span>
+  <span class="priority p{{ priorities.index(d.priority) }}">{{ d.priority }}</span>
+  <div class="actions">
+    {% for target,key,hint in [('view','eye','Просмотреть'),('edit','edit','Редактировать'),('delete','trash','Удалить')] %}
+    <a class="{{ key }}" title="{{ hint }}" aria-label="{{ hint }}" href="{{ url_for(target,key=note.id) }}">{{ icon(key) }}</a>
+    {% endfor %}
+  </div>
+</article>
+{% endfor %}
+</section>
+{% else %}
+<section class="panel empty">
+  <svg class="book" width="180" height="132" viewBox="0 0 200 146" aria-hidden="true">
+    {% include 'cover.svg' %}
+  </svg>
+  {% if total %}<h2>Ничего не найдено</h2><a href="/">Показать все заметки</a>
+  {% else %}<h2>Первая заметка</h2><p>Запишите идею, планы на день или список покупок.</p>
+  <a class="button primary" href="/new">{{ icon('add') }} Создать заметку</a>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
