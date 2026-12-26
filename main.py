@@ -4,7 +4,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from PyQt5.QtCore import QDateTime, QLocale, QSize, Qt, QSignalBlocker
+from PyQt5.QtCore import QDateTime, QLocale, QSize, Qt, QSignalBlocker, QTimer
 from PyQt5.QtGui import QFont, QFontDatabase, QKeySequence
 from PyQt5.QtWidgets import (
     QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
@@ -34,6 +34,10 @@ class Window(QWidget):
         self.storage = storage
         self.current_id = None
         self.dirty = False
+        self.autosave = QTimer(self)
+        self.autosave.setSingleShot(True)
+        self.autosave.setInterval(900)
+        self.autosave.timeout.connect(self.save)
         self.setObjectName("main")
         self.setWindowTitle("Заметки")
         self.setWindowIcon(icon("logo"))
@@ -148,10 +152,13 @@ class Window(QWidget):
         layout.addWidget(self.body, 1)
         bottom = QHBoxLayout()
         self.status = label()
+        self.saved_mark = label()
+        self.saved_mark.setPixmap(icon("check", "#33836c").pixmap(17, 17))
+        bottom.addWidget(self.saved_mark)
         bottom.addWidget(self.status)
         bottom.addStretch()
         self.save_button = button(" Сохранить", "save", "Сохранить (Ctrl+S)", "primary", "white")
-        self.save_button.clicked.connect(self.save)
+        self.save_button.clicked.connect(lambda: self.save())
         bottom.addWidget(self.save_button)
         layout.addLayout(bottom)
         return page
@@ -193,10 +200,14 @@ class Window(QWidget):
             self.show_star(not note.favorite)
             self.refresh()
 
-    def refresh(self):
+    def refresh(self, keep_current=False):
+        notes = self.storage.notes()
+        if keep_current and not any(
+                n.id == self.current_id and n.matches(self.search.text(), self.favorites.isChecked())
+                for n in notes):
+            self.reset_filters()
         self.query = self.search.text()
         self.only_stars = self.favorites.isChecked()
-        notes = self.storage.notes()
         self.all_notes.setText(f" Все  {len(notes)}")
         self.items = [n for n in notes if n.matches(self.query, self.only_stars)]
         with QSignalBlocker(self.list):
@@ -257,31 +268,38 @@ class Window(QWidget):
         self.set_dirty(False)
 
     def set_dirty(self, value):
+        self.autosave.stop()
         self.dirty = value
+        self.saved_mark.setVisible(not value and self.current_id is not None)
         self.save_button.setEnabled(value)
         self.status.setText("Есть изменения" if value else
                             "Сохранено" if self.current_id else "")
 
     def changed(self):
         self.set_dirty(True)
-        self.favorite.setEnabled(True)
+        if self.title.text().strip() or self.body.toPlainText().strip():
+            self.favorite.setEnabled(True)
+            self.autosave.start()
 
-    def save(self):
+    def save(self, *, update_list=True):
+        self.autosave.stop()
         if not self.dirty:
             return True
         try:
             self.current_id = self.storage.save(
                 self.current_id, self.title.text(), self.body.toPlainText()
             )
-            if not any(n.id == self.current_id and n.matches(self.query, self.only_stars)
-                       for n in self.storage.notes()):
-                self.reset_filters()
-            self.refresh()
+            if update_list:
+                self.refresh(keep_current=True)
         except (sqlite3.Error, ValueError) as error:
             QMessageBox.warning(self, "Не удалось сохранить заметку", str(error))
             return False
-        note = next(n for n in self.items if n.id == self.current_id)
-        self.date.setText(timestamp(note))
+        if update_list:
+            note = next((n for n in self.items if n.id == self.current_id), None)
+            if note is None:
+                self.open_first()
+                return True
+            self.date.setText(timestamp(note))
         self.trash.setEnabled(True)
         self.set_dirty(False)
         return True
@@ -295,22 +313,21 @@ class Window(QWidget):
                 return False
             self.set_dirty(False)
             return True
-        return self.save()
+        return self.save(update_list=False)
 
     def choose(self, row, previous):
         if row is None:
             return
+        was_dirty = self.dirty
         note_id = row.data(Qt.UserRole)
         if not self.leave():
             with QSignalBlocker(self.list):
                 self.list.setCurrentItem(previous)
             return
         self.load(next(n for n in self.items if n.id == note_id))
-        with QSignalBlocker(self.list):
-            for i, note in enumerate(self.items):
-                if note.id == note_id:
-                    self.list.setCurrentRow(i)
-                    break
+        if was_dirty:
+            # Дождаться окончания обработки щелчка перед перестроением списка.
+            QTimer.singleShot(0, self.refresh)
 
     def new(self):
         if self.leave():
@@ -332,15 +349,20 @@ class Window(QWidget):
     def remove(self):
         if self.current_id is None:
             return
-        title = self.title.text().strip() or "Без заголовка"
+        title = self.title.text().strip() or self.body.toPlainText().strip().split("\n")[0]
+        self.autosave.stop()
         if self.confirm("Удаление", f"Удалить заметку «{title[:60]}» без возможности восстановления?"):
             try:
                 self.storage.delete(self.current_id)
             except sqlite3.Error as error:
+                if self.dirty:
+                    self.changed()
                 QMessageBox.warning(self, "Не удалось удалить заметку", str(error))
                 return
             self.set_dirty(False)
             self.open_first()
+        elif self.dirty:
+            self.changed()
 
     def closeEvent(self, event):
         if self.leave():
