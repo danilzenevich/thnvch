@@ -7,7 +7,7 @@ from pathlib import Path
 from PyQt5.QtCore import QDateTime, QLocale, QSize, Qt, QSignalBlocker
 from PyQt5.QtGui import QFont, QFontDatabase, QKeySequence
 from PyQt5.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMessageBox, QShortcut, QStackedWidget, QTextEdit,
     QVBoxLayout, QWidget,
 )
@@ -49,7 +49,7 @@ class Window(QWidget):
         self.pages.addWidget(self.editor_page())
         row.addWidget(self.pages, 1)
         for key, action in [("Ctrl+N", self.new), ("Ctrl+S", self.save),
-                            ("Ctrl+Delete", self.remove)]:
+                            ("Ctrl+Shift+D", self.remove), ("Ctrl+F", self.find)]:
             shortcut = QShortcut(QKeySequence(key), self)
             shortcut.activated.connect(action)
         self.open_first()
@@ -71,6 +71,23 @@ class Window(QWidget):
         add.clicked.connect(self.new)
         bar.addWidget(add)
         layout.addLayout(bar)
+        self.search = QLineEdit(objectName="search", placeholderText="Поиск по заметкам")
+        self.search.setFixedHeight(42)
+        self.search.addAction(icon("search", "#817b97"), QLineEdit.LeadingPosition)
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self.filter_changed)
+        layout.addWidget(self.search)
+        filters = QHBoxLayout()
+        self.all_notes = button(" Все", "all", "Все заметки", "filter", PURPLE)
+        self.favorites = button(" Избранное", "star", "Избранные заметки", "filter", PURPLE)
+        group = QButtonGroup(panel)
+        for tab in (self.all_notes, self.favorites):
+            tab.setCheckable(True)
+            tab.clicked.connect(self.filter_changed)
+            group.addButton(tab)
+            filters.addWidget(tab)
+        self.all_notes.setChecked(True)
+        layout.addLayout(filters)
         self.list = QListWidget()
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.list.setVerticalScrollMode(QListWidget.ScrollPerPixel)
@@ -106,7 +123,10 @@ class Window(QWidget):
         top.addWidget(self.date_icon)
         self.date = label()
         top.addWidget(self.date, 1)
-        self.trash = button("", "trash", "Удалить заметку (Ctrl+Delete)", "trash")
+        self.favorite = button(" В избранное", "star", "Добавить в избранное", "favorite")
+        self.favorite.clicked.connect(self.toggle_favorite)
+        top.addWidget(self.favorite)
+        self.trash = button("", "trash", "Удалить заметку (Ctrl+Shift+D)", "trash")
         self.trash.clicked.connect(self.remove)
         top.addWidget(self.trash)
         layout.addLayout(top)
@@ -136,8 +156,49 @@ class Window(QWidget):
         layout.addLayout(bottom)
         return page
 
+    def find(self):
+        self.search.setFocus()
+        self.search.selectAll()
+
+    def reset_filters(self):
+        with QSignalBlocker(self.search):
+            self.search.clear()
+        self.all_notes.setChecked(True)
+
+    def filter_changed(self):
+        if not self.leave():
+            with QSignalBlocker(self.search):
+                self.search.setText(self.query)
+            (self.favorites if self.only_stars else self.all_notes).setChecked(True)
+            return
+        self.open_first()
+
+    def show_star(self, active):
+        self.favorite.setIcon(icon("gold" if active else "star"))
+        self.favorite.setText(" В избранном" if active else " В избранное")
+        self.favorite.setToolTip("Убрать из избранного" if active else "Добавить в избранное")
+
+    def toggle_favorite(self):
+        if not self.save() or not self.current_id:
+            return
+        note = next(n for n in self.items if n.id == self.current_id)
+        try:
+            self.storage.set_favorite(note.id, not note.favorite)
+        except sqlite3.Error as error:
+            QMessageBox.warning(self, "Не удалось изменить избранное", str(error))
+            return
+        if self.only_stars:
+            self.open_first()
+        else:
+            self.show_star(not note.favorite)
+            self.refresh()
+
     def refresh(self):
-        self.items = self.storage.notes()
+        self.query = self.search.text()
+        self.only_stars = self.favorites.isChecked()
+        notes = self.storage.notes()
+        self.all_notes.setText(f" Все  {len(notes)}")
+        self.items = [n for n in notes if n.matches(self.query, self.only_stars)]
         with QSignalBlocker(self.list):
             self.list.clear()
             for note in self.items:
@@ -150,9 +211,17 @@ class Window(QWidget):
                 title = label(note.caption, "caption")
                 title.setStyleSheet("font-weight: bold; font-size: 16px;")
                 preview = label(" ".join(note.body.split()) or "Без текста")
-                for widget in (title, preview):
-                    widget.setText(widget.fontMetrics().elidedText(widget.text(), Qt.ElideRight, 238))
-                    box.addWidget(widget)
+                line = QHBoxLayout()
+                line.addWidget(title, 1)
+                if note.favorite:
+                    star = label()
+                    star.setPixmap(icon("gold").pixmap(17, 17))
+                    line.addWidget(star)
+                box.addLayout(line)
+                box.addWidget(preview)
+                for widget, width in ((title, 214 if note.favorite else 238), (preview, 238)):
+                    widget.ensurePolished()
+                    widget.setText(widget.fontMetrics().elidedText(widget.text(), Qt.ElideRight, width))
                 box.addWidget(label(timestamp(note)))
                 self.list.setItemWidget(row, card)
                 if note.id == self.current_id:
@@ -164,6 +233,15 @@ class Window(QWidget):
         if self.items:
             self.list.setCurrentRow(0)
         else:
+            if self.query.strip():
+                self.heading.setText("Ничего не найдено")
+                self.hint.setText("Измените запрос или выберите все заметки.")
+            elif self.only_stars:
+                self.heading.setText("В избранном пока пусто")
+                self.hint.setText("Нажмите на звёздочку в открытой заметке.")
+            else:
+                self.heading.setText("Здесь будут ваши заметки")
+                self.hint.setText("Запишите идею, планы на день или список дел.")
             self.pages.setCurrentIndex(0)
 
     def load(self, note=None):
@@ -173,6 +251,8 @@ class Window(QWidget):
             self.body.setPlainText(note.body if note else "")
         self.title.setText(note.title if note else "")
         self.date.setText(timestamp(note) if note else "Новая заметка")
+        self.show_star(note and note.favorite)
+        self.favorite.setEnabled(note is not None)
         self.trash.setEnabled(note is not None)
         self.set_dirty(False)
 
@@ -184,6 +264,7 @@ class Window(QWidget):
 
     def changed(self):
         self.set_dirty(True)
+        self.favorite.setEnabled(True)
 
     def save(self):
         if not self.dirty:
@@ -192,6 +273,9 @@ class Window(QWidget):
             self.current_id = self.storage.save(
                 self.current_id, self.title.text(), self.body.toPlainText()
             )
+            if not any(n.id == self.current_id and n.matches(self.query, self.only_stars)
+                       for n in self.storage.notes()):
+                self.reset_filters()
             self.refresh()
         except (sqlite3.Error, ValueError) as error:
             QMessageBox.warning(self, "Не удалось сохранить заметку", str(error))
@@ -230,7 +314,9 @@ class Window(QWidget):
 
     def new(self):
         if self.leave():
-            self.list.setCurrentRow(-1)
+            self.reset_filters()
+            self.current_id = None
+            self.refresh()
             self.load()
             self.title.setFocus()
 

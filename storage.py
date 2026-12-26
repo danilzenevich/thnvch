@@ -13,6 +13,13 @@ class Note:
     title: str
     body: str
     updated: str
+    favorite: bool
+
+    def matches(self, query, favorites_only):
+        if favorites_only and not self.favorite:
+            return False
+        key = query.strip().casefold()
+        return key in self.title.casefold() or key in self.body.casefold()
 
     @property
     def caption(self):
@@ -29,16 +36,25 @@ class Storage:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     title TEXT NOT NULL,
                     body TEXT NOT NULL,
-                    updated TEXT NOT NULL
+                    updated TEXT NOT NULL,
+                    favorite INTEGER NOT NULL DEFAULT 0
                 )
             """)
+
+            columns = {row[1] for row in self.db.execute("PRAGMA table_info(notes)")}
+            if "favorite" not in columns:
+                self.db.execute("ALTER TABLE notes ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0")
+
+    def set_favorite(self, note_id: int, value: bool):
+        with self.db:
+            self.db.execute("UPDATE notes SET favorite=? WHERE id=?", (value, note_id))
 
     def close(self):
         self.db.close()
 
     def notes(self):
         rows = self.db.execute(
-            "SELECT id, title, body, updated FROM notes ORDER BY updated DESC, id DESC"
+            "SELECT id, title, body, updated, favorite FROM notes ORDER BY updated DESC, id DESC"
         )
         return [Note(*row) for row in rows]
 

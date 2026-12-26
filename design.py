@@ -7,7 +7,12 @@ from PyQt5.QtWidgets import QPushButton
 
 PURPLE = "#6746d9"
 INK = "#544f69"
+STAR = 'd="M12 2.8l2.9 6 6.6.9-4.8 4.7 1.2 6.6-5.9-3.1L6.1 21l1.2-6.6-4.8-4.7 6.6-.9z"'
 SHAPES = {
+    "star": f'<path {STAR}/>',
+    "gold": f'<path {STAR} fill="#ffbf3e" stroke="#e59a18"/>',
+    "search": '<circle cx="10.5" cy="10.5" r="6.8"/><path d="M16 16l5 5"/>',
+    "all": '<path d="M4 5h16M4 12h16M4 19h11"/>',
     "logo": '<rect width="24" height="24" rx="7" stroke="none" fill="#6746d9"/>'
             '<path stroke="white" d="M7 7.5h10M7 12h10M7 16.5h6"/>',
     "add": '<path d="M12 5v14M5 12h14"/>',
@@ -87,6 +92,12 @@ QListWidget::item:hover { background: #efedf8; }
 QListWidget::item:selected { background: #ece7ff; border: 1px solid #d6cbff; }
 QLineEdit, QTextEdit { background: white; border: none; selection-background-color: #dcd3ff;
                        selection-color: #242135; padding: 0; }
+QLineEdit#search { font-size: 15px; padding: 5px 7px; border: 1px solid #dfdeeb;
+                   border-radius: 10px; }
+QLineEdit#search:focus { border-color: #9c83f6; }
+QPushButton#filter:checked { background: #e7e1ff; color: #5736c6; }
+QPushButton#filter { padding: 0 7px; }
+QPushButton#favorite { border: 1px solid #e8e7f2; }
 QLineEdit#title { font-size: 30px; font-weight: bold; }
 QScrollBar:vertical { width: 7px; background: transparent; }
 QScrollBar::handle:vertical { background: #d2cfdf; min-height: 28px; border-radius: 3px; }
